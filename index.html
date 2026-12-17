@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>成大預排課表</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #fff; --line: #e3e0da; --text: #22201c; --muted: #77726a;
+    --accent: #991f23; --accent-soft: #f6e7e7; --bad: #c62828; --bad-soft: #fdecea; --ok: #2e7d32;
+    --c-req: #f6c4c6; --c-ele: #c4dbf5; --c-oth: #d6e9c8;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+         background: var(--bg); color: var(--text); font-size: 14px; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; background: var(--panel);
+           border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header .meta { color: var(--muted); font-size: 12px; }
+  .spacer { flex: 1; }
+  .stat { font-weight: 600; }
+  .stat b { color: var(--accent); font-size: 18px; }
+  button, select, input { font: inherit; }
+  button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover { color: #fff; filter: brightness(1.1); }
+  button:disabled, button:disabled:hover { opacity: .4; cursor: not-allowed; filter: none; }
+  .tabs { display: flex; gap: 4px; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  main { display: grid; grid-template-columns: 420px 1fr; gap: 14px; padding: 14px; align-items: start; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  #search { position: sticky; top: 64px; max-height: calc(100vh - 78px); display: flex; flex-direction: column; }
+  .filters { padding: 12px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+  .filters input[type=text], .filters select { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row > * { flex: 1; }
+  .row label { flex: none; display: flex; gap: 4px; align-items: center; color: var(--muted); font-size: 13px; }
+  .slot-filter { background: var(--accent-soft); color: var(--accent); padding: 4px 8px; border-radius: 6px; font-size: 13px; display: none; }
+  .slot-filter.on { display: flex; justify-content: space-between; align-items: center; }
+  .slot-filter button { padding: 0 6px; border: none; background: none; color: var(--accent); }
+  #count { color: var(--muted); font-size: 12px; }
+  .submit-row { display: flex; gap: 8px; align-items: center; }
+  .submit-row #btnApply { min-width: 84px; }
+  .apply-state { font-size: 12px; }
+  .apply-state.ok { color: var(--ok); }
+  .apply-state.dirty { color: var(--bad); font-weight: 600; }
+  #btnApply.dirty { box-shadow: 0 0 0 3px #f2b8b8; }
+  @keyframes flash { from { background: #e8f5e9; } to { background: transparent; } }
+  #results.flash { animation: flash .8s ease-out; }
+  #results { overflow-y: auto; flex: 1; }
+  .course { padding: 9px 12px; border-bottom: 1px solid var(--line); cursor: default; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
+  .course:hover { background: #faf8f5; }
+  .course.conflict { background: var(--bad-soft); }
+  .course.added { background: #eef6ee; }
+  .course .name { font-weight: 600; }
+  .course .sub { color: var(--muted); font-size: 12px; grid-column: 1; }
+  .course .act { grid-row: 1 / span 3; grid-column: 2; align-self: center; }
+  .tag { display: inline-block; font-size: 11px; padding: 0 5px; border-radius: 4px; background: #eee; color: #555; margin-right: 4px; }
+  .tag.t-req { background: var(--c-req); color: #7a1d22; }
+  .tag.t-ele { background: var(--c-ele); color: #1d4a7a; }
+  .tag.t-oth { background: var(--c-oth); color: #3d5a2c; }
+  .tag.bad { background: var(--bad); color: #fff; }
+  .more { padding: 10px; text-align: center; }
+
+  #right { display: grid; gap: 14px; min-width: 0; }
+  .board { display: flex; gap: 10px; align-items: flex-start; }
+  .board > .panel.grid-wrap { flex: 1; min-width: 0; }
+  .grid-bar { display: flex; gap: 14px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .legend { display: inline-flex; align-items: center; gap: 4px; }
+  .legend i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+  .legend i.manual { background: #fff; border: 2px dashed #888; }
+
+  #tray { width: 150px; flex: none; position: sticky; top: 64px; padding: 8px; display: none; max-height: calc(100vh - 78px); overflow-y: auto; }
+  #tray.on { display: block; }
+  #tray h4 { margin: 0 0 4px; font-size: 13px; }
+  #tray .hint { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+  #tray.drop-hover { outline: 2px dashed var(--accent); }
+  .tray-item { border-radius: 6px; padding: 6px; margin-bottom: 6px; font-size: 12px; cursor: grab; border: 1px solid rgba(0,0,0,.12); }
+  .tray-item b { display: block; }
+  .tray-item .len { display: flex; align-items: center; gap: 4px; margin-top: 4px; color: #444; }
+  .tray-item .len button { padding: 0 6px; line-height: 16px; }
+  .tray-empty { font-size: 12px; color: var(--muted); padding: 10px 0; text-align: center; border: 1px dashed var(--line); border-radius: 6px; }
+  .grid td.drop-ok { background: #e8f5e9; }
+
+  details.bulk { border-bottom: 1px solid var(--line); }
+  details.bulk summary { padding: 10px 12px; cursor: pointer; font-weight: 600; }
+  .bulk-body { padding: 0 12px 12px; display: grid; gap: 8px; }
+  .bulk-body select { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  #bulkPreview { font-size: 12px; color: var(--muted); max-height: 120px; overflow-y: auto; }
+  #bulkMsg { font-size: 12px; color: var(--ok); }
+  table.grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .grid th, .grid td { border: 1px solid var(--line); }
+  .grid th { background: #faf8f5; font-weight: 600; padding: 6px 2px; font-size: 13px; }
+  .grid th.p { width: 74px; font-weight: normal; font-size: 12px; color: var(--muted); }
+  .grid th.p b { color: var(--text); font-size: 14px; display: block; }
+  .grid td { height: 46px; padding: 1px; vertical-align: top; cursor: pointer; }
+  .grid td:hover { background: #faf8f5; }
+  .grid td.sel-slot { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .blk { border-radius: 4px; padding: 2px 4px; font-size: 12px; line-height: 1.25; min-height: 20px; overflow: hidden; color: #222; }
+  .blk:only-child { height: 100%; }
+  .blk + .blk { margin-top: 1px; }
+  .blk .r { color: rgba(0,0,0,.55); font-size: 11px; }
+  .blk.conf { outline: 2px solid var(--bad); }
+  .blk.manual { border: 2px dashed rgba(0,0,0,.45); cursor: grab; }
+  .blk.ghost { opacity: .75; border: 2px dashed #555; background: #fff8c4 !important; }
+  .blk.ghost.conf { border-color: var(--bad); background: #ffd6d6 !important; }
+
+  .sel-list { padding: 4px 0; }
+  .sel-list h3, .card h3 { margin: 0; padding: 10px 14px; font-size: 15px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
+  .sel-item { display: grid; grid-template-columns: 14px 1fr auto; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); align-items: center; }
+  .sel-item .dot { width: 12px; height: 12px; border-radius: 3px; }
+  .sel-item .sub { color: var(--muted); font-size: 12px; }
+  .sel-item a { color: var(--accent); }
+  .empty { padding: 20px; color: var(--muted); text-align: center; }
+  .warn { color: var(--bad); font-weight: 600; }
+  .seq { font-family: Consolas, monospace; background: #f0eeea; padding: 0 4px; border-radius: 3px; }
+  #onboard { max-width: 720px; margin: 30px auto; padding: 8px 28px 20px; line-height: 1.7; }
+  #onboard ol { padding-left: 22px; }
+  #onboard a, footer a, .notice a { color: var(--accent); }
+  kbd { border: 1px solid #ccc; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 12px; background: #fff; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .dropzone { border: 2px dashed var(--line); border-radius: 10px; padding: 26px; text-align: center; color: var(--muted); }
+  .dropzone.small { padding: 12px; font-size: 13px; }
+  body.file-over .dropzone { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .notice { max-width: 980px; margin: 12px auto 0; padding: 10px 14px; border-radius: 8px; background: #eef6ee; border: 1px solid #c8e2c9; font-size: 13px; }
+  .notice.bad { background: var(--bad-soft); border-color: #f3c2bd; }
+  .notice ul { margin: 4px 0 0; padding-left: 20px; }
+  .notice .x { float: right; border: none; background: none; padding: 0 4px; }
+  .dept-row { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+  .dept-row button { padding: 0 6px; font-size: 12px; }
+  #deptList { max-height: 180px; overflow-y: auto; }
+  footer { padding: 6px 18px 18px; color: var(--muted); font-size: 12px; text-align: center; line-height: 1.6; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } #search { position: static; max-height: 70vh; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>成大預排課表</h1>
+  <span class="meta" id="meta"></span>
+  <div class="tabs" id="tabs"></div>
+  <span class="spacer"></span>
+  <span class="stat">總學分 <b id="credits">0</b></span>
+  <span class="stat" id="conflictStat"></span>
+  <button id="btnExport" title="把目前方案（含用到的課程資料）存成 .json 檔，可以換電腦、手機或分享給同學">匯出方案</button>
+  <button id="btnImport" title="讀入匯出的方案檔（.json）到目前方案">匯入方案</button>
+  <input type="file" id="fileImport" accept=".json,application/json" hidden>
+  <input type="file" id="htmlFiles" accept=".html,.htm,text/html" multiple hidden>
+  <button id="btnClear">清空此方案</button>
+</header>
+
+<div id="notice" class="notice" hidden></div>
+
+<div id="onboard" class="panel" hidden>
+  <h2>先匯入你想排的系所課程</h2>
+  <p class="muted">這個工具不會自己連到學校網站抓資料。請你在學校的課程查詢系統打開系所的課程列表，把網頁存成檔案，再匯入這裡。</p>
+  <ol>
+    <li>打開 <a href="https://course.ncku.edu.tw/index.php?c=qry_all" target="_blank" rel="noopener noreferrer">成大課程資訊及選課系統的「課程查詢」</a>，點你要排的系所，例如自己的系、通識中心、體育室、外語中心。</li>
+    <li>如果出現驗證碼，就照網站的要求自己輸入。</li>
+    <li>課程列表出來後，按 <kbd>Ctrl</kbd>+<kbd>S</kbd>（Mac 是 <kbd>⌘</kbd>+<kbd>S</kbd>）把網頁存起來。存檔類型選「網頁，完整」或「網頁，僅 HTML」都可以。</li>
+    <li>回到這裡，把存好的 <b>.html</b> 檔拖進下面的框，或按「選擇檔案」。可以一次選好幾個系所的檔案。</li>
+  </ol>
+  <div class="dropzone" data-drop>把 .html 檔拖到這裡，或 <button type="button" class="primary" data-pick>選擇檔案</button></div>
+  <p class="muted">已經有自己或同學匯出的方案檔（.json）？按右上角的「匯入方案」也可以直接使用。<br>
+    匯入的資料只存在你這個瀏覽器裡，不會上傳到任何地方。換瀏覽器或清除瀏覽資料後要重新匯入。</p>
+</div>
+
+<main id="app" hidden>
+  <section id="search" class="panel">
+    <details class="bulk" id="dataPanel">
+      <summary>課程資料 <span id="dataSummary" class="muted"></span></summary>
+      <div class="bulk-body">
+        <div id="deptList"></div>
+        <div class="dropzone small" data-drop>要排其他系所？到 <a href="https://course.ncku.edu.tw/index.php?c=qry_all" target="_blank" rel="noopener noreferrer">課程查詢</a> 打開該系所、按 <kbd>Ctrl</kbd>+<kbd>S</kbd> 存檔，再拖到這裡或 <button type="button" data-pick>選擇檔案</button>。<br>同一個系所重新匯入會用新的資料取代舊的。</div>
+        <div class="row"><button type="button" id="btnClearData">清除所有課程資料</button></div>
+      </div>
+    </details>
+    <details class="bulk" id="bulk" open>
+      <summary>一鍵匯入必修</summary>
+      <div class="bulk-body">
+        <select id="bulkDept"><option value="">選擇系所</option></select>
+        <div class="row">
+          <select id="bulkGrade"><option value="">選擇年級</option></select>
+          <select id="bulkCls"></select>
+        </div>
+        <div id="bulkPreview"></div>
+        <div class="row">
+          <button type="button" class="primary" id="btnBulk" disabled>匯入必修</button>
+          <span id="bulkMsg"></span>
+        </div>
+      </div>
+    </details>
+    <form class="filters" id="filterForm" autocomplete="off">
+      <input type="text" id="q" placeholder="搜尋課名、老師、課程碼、序號（空白分隔多個關鍵字）">
+      <select id="dept"><option value="">全部系所</option></select>
+      <div class="row">
+        <select id="grade"><option value="">任何年級</option></select>
+        <label><input type="checkbox" id="inclNoGrade" checked> 含不分年級的課</label>
+      </div>
+      <div class="row">
+        <select id="day">
+          <option value="">任何星期</option>
+          <option value="1">星期一</option><option value="2">星期二</option><option value="3">星期三</option>
+          <option value="4">星期四</option><option value="5">星期五</option><option value="6">星期六</option><option value="7">星期日</option>
+        </select>
+        <select id="req">
+          <option value="">必修＋選修</option><option value="必修">必修</option><option value="選修">選修</option>
+        </select>
+        <select id="cred">
+          <option value="">任何學分</option><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4+</option>
+        </select>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="hideConflict"> 隱藏會衝堂的</label>
+        <label><input type="checkbox" id="hideTbd"> 隱藏時間未定</label>
+        <label><input type="checkbox" id="onlyFree"> 只看完全落在空堂</label>
+      </div>
+      <div class="slot-filter" id="slotFilter"><span></span><button type="button" id="clearSlot" title="取消時段篩選">✕</button></div>
+      <div class="submit-row">
+        <button type="submit" class="primary" id="btnApply">送出</button>
+        <button type="button" id="btnReset">重設條件</button>
+        <span id="applyState" class="apply-state"></span>
+      </div>
+      <div id="count"></div>
+    </form>
+    <div id="results"></div>
+  </section>
+
+  <section id="right">
+    <div class="board">
+      <aside id="tray" class="panel">
+        <h4>時間未定</h4>
+        <div class="hint">拖到課表上任意格子擺放；拖回這裡可移出課表</div>
+        <div id="trayList"></div>
+      </aside>
+      <div class="panel grid-wrap">
+        <div class="grid-bar">
+          <span class="legend"><i style="background:var(--c-req)"></i>必修</span>
+          <span class="legend"><i style="background:var(--c-ele)"></i>選修</span>
+          <span class="legend"><i style="background:var(--c-oth)"></i>其他</span>
+          <span class="legend"><i class="manual"></i>自行擺放（可拖曳）</span>
+          <span class="spacer"></span>
+          <label class="legend"><input type="checkbox" id="allPeriods"> 顯示全部節次（0、9~E）</label>
+        </div>
+        <table class="grid" id="grid"></table>
+      </div>
+    </div>
+    <div class="panel sel-list">
+      <h3>已排課程 <span class="spacer"></span><button id="btnCopySeq" title="複製所有選課序號，選課時方便貼上">複製序號</button></h3>
+      <div id="selected"></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  非官方工具，與國立成功大學無關。課程資料由使用者自己從學校網站存檔匯入，只保存在你的瀏覽器，不會上傳。<br>
+  開課、上課時間、人數與選課規定，請以 <a href="https://course.ncku.edu.tw/" target="_blank" rel="noopener noreferrer">成大課程資訊及選課系統</a> 為準。這個工具不會、也不需要你的學號或密碼。
+</footer>
+
+<script>
+// ---------- 解析使用者從課程查詢系統存下的系所課程頁 ----------
+const NckuParser = (() => {
+  const PERIODS = '01234N56789ABCDE';
+  // 結果頁裡正常會出現的 span class；其餘隨機 class 的 span 是隱藏的干擾字元
+  const KEEP = new Set(['course_name', 'dsp_link', 'ips_common', 'icon', 'dsp_top', 'sr']);
+
+  // 依序收集文字（等同 BeautifulSoup get_text(sep, strip=True)，不含註解）
+  function textOf(el, sep = '') {
+    const out = [];
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) { const t = w.currentNode.data.trim(); if (t) out.push(t); }
+    return out.join(sep);
+  }
+  // 移除註解與隱藏的干擾 span，回傳以 <br> 分段的文字（會修改 el，請傳入複本）
+  function cleanLines(el) {
+    const w = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_COMMENT);
+    const comments = [];
+    while (w.nextNode()) comments.push(w.currentNode);
+    comments.forEach(n => n.remove());
+    el.querySelectorAll('span').forEach(sp => { if (![...sp.classList].some(c => KEEP.has(c))) sp.remove(); });
+    el.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+    return el.textContent.split('\n').map(s => s.trim());
+  }
+  // '[1]2~3 共同教室 A1302' -> {day, periods, room}
+  function parseTimes(el) {
+    const slots = [];
+    for (const line of cleanLines(el)) {
+      const m = line.match(/^\[(\d)\]\s*([0-9NA-E])(?:\s*~\s*([0-9NA-E]))?\s*(.*)/);
+      if (!m) continue;
+      const i1 = PERIODS.indexOf(m[2]), i2 = m[3] ? PERIODS.indexOf(m[3]) : i1;
+      if (+m[1] < 1 || +m[1] > 7 || i2 < i1) continue;
+      slots.push({ day: +m[1], periods: [...PERIODS.slice(i1, i2 + 1)], room: m[4].trim() });
+    }
+    return slots;
+  }
+  const mostCommon = arr => {
+    const n = new Map();
+    arr.forEach(x => n.set(x, (n.get(x) || 0) + 1));
+    return [...n].sort((a, b) => b[1] - a[1])[0] || [null, 0];
+  };
+
+  function parsePage(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const table = [...doc.querySelectorAll('table')].find(t => t.querySelector('th') && t.textContent.includes('系號-序號'));
+    if (!table) {
+      if (html.includes('驗證碼')) throw new Error('這是驗證碼頁面，請在學校網站輸入驗證碼、看到課程列表後再存檔');
+      throw new Error('找不到課程列表，請確認存的是「課程查詢」點選系所後的結果頁');
+    }
+    const sm = (doc.body?.textContent || html).match(/(\d+)\s*學年度\s*第\s*(\d)\s*學期/);
+    const semester = sm ? { year: sm[1], sem: sm[2] } : null;
+
+    const courses = [];
+    for (const tr of table.querySelectorAll('tr')) {
+      if (tr.closest('table') !== table) continue;
+      const tds = [...tr.children].filter(x => x.tagName === 'TD').map(x => x.cloneNode(true));
+      if (tds.length < 9) continue;
+
+      const seqDiv = tds[1].querySelector('div.dept_seq');
+      const seq = seqDiv ? textOf(seqDiv) : '';
+      seqDiv?.remove();
+      const codeLines = cleanLines(tds[1]).filter(Boolean);
+      const code = codeLines[0] || '';
+      const attr = (codeLines[1] || '').replace(/^\[|\]$/g, '');
+
+      const gradeLines = [...cleanLines(tds[2]), '', '', ''];
+
+      const nameEl = tds[4].querySelector('span.course_name');
+      const name = nameEl ? textOf(nameEl) : '';
+      if (!name) continue;
+      const link = nameEl.querySelector('a');
+      const condEl = tds[4].querySelector('div.cond');
+      const cond = condEl ? textOf(condEl, ' ') : '';
+      nameEl.remove(); condEl?.remove();
+      const note = cleanLines(tds[4]).filter(Boolean).join(' ').replace(/\s+/g, ' ');
+
+      const creditLines = [...cleanLines(tds[5]).filter(Boolean), '', ''];
+      const credits = Number(creditLines[0]) || 0;
+
+      const syllabusA = tds[9] ? [...tds[9].querySelectorAll('a')].find(a => a.textContent.includes('課程大綱')) : null;
+
+      courses.push({
+        id: `${code}|${seq}`,
+        dept: '',
+        deptName: textOf(tds[0]),
+        seq, code, attr,
+        grade: gradeLines[0], cls: gradeLines[1], group: gradeLines[2],
+        category: textOf(tds[3], ' '),
+        name,
+        courseMap: link?.getAttribute('href') || '',
+        note, cond, credits,
+        required: creditLines[1],
+        teachers: cleanLines(tds[6]).filter(Boolean).join(' '),
+        enroll: cleanLines(tds[7]).join(''),
+        timeText: cleanLines(tds[8].cloneNode(true)).filter(Boolean).join(' / '),
+        times: parseTimes(tds[8]),
+        syllabus: syllabusA?.getAttribute('href') || '',
+      });
+    }
+    if (!courses.length) throw new Error('這一頁沒有任何課程');
+
+    // 系所代號：取這一頁多數課程的序號前綴（例如 F7-001 → F7）；
+    // 如果這頁混了很多系所（例如用關鍵字查的結果），就各課程用自己的前綴
+    const prefixOf = c => (c.seq.split('-')[0] || c.code.slice(0, 2)).toUpperCase();
+    const [top, n] = mostCommon(courses.filter(c => c.seq).map(prefixOf));
+    const mixed = !top || n < courses.filter(c => c.seq).length / 2;
+    courses.forEach(c => { c.dept = mixed ? prefixOf(c) : top; });
+    const deptNames = {};
+    for (const code of new Set(courses.map(c => c.dept))) {
+      deptNames[code] = `${code} ${mostCommon(courses.filter(c => c.dept === code && c.deptName).map(c => c.deptName))[0] || ''}`.trim();
+    }
+    return { semester, courses, deptNames };
+  }
+  return { parsePage };
+})();
+
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]));
+  const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
+  const COURSE_KEY = 'ncku-prescheduler-courses';
+  const NOTICE_KEY = 'ncku-prescheduler-notice';
+  const emptyStore = () => ({ semester: null, depts: {}, courses: [] });
+  const sameSem = (a, b) => !a || !b || (a.year === b.year && a.sem === b.sem);
+  const semText = s => s ? `${s.year} 學年度第 ${s.sem} 學期` : '未知學期';
+  const planKey = s => `ncku-plan-${s ? s.year + '-' + s.sem : 'x'}`;
+
+  function loadCourses() {
+    try {
+      const s = JSON.parse(localStorage.getItem(COURSE_KEY));
+      if (s && Array.isArray(s.courses)) return { ...emptyStore(), ...s };
+    } catch (e) {}
+    return emptyStore();
+  }
+  function saveCourses(store) {
+    try { localStorage.setItem(COURSE_KEY, JSON.stringify(store)); return true; }
+    catch (e) { alert('瀏覽器的儲存空間不夠了，請先在「課程資料」移除一些用不到的系所再匯入。'); return false; }
+  }
+  // 方案檔可能是別人分享的：只收結構正確的課程，並把數字欄位轉成數字
+  function validCourse(c) {
+    if (!c || typeof c.id !== 'string' || typeof c.name !== 'string' || !Array.isArray(c.times)) return false;
+    return c.times.every(t => t && Number.isInteger(t.day) && t.day >= 1 && t.day <= 7 && Array.isArray(t.periods)
+      && t.periods.every(p => typeof p === 'string' && p.length === 1 && '01234N56789ABCDE'.includes(p)));
+  }
+  const STR_FIELDS = ['dept', 'deptName', 'seq', 'code', 'attr', 'grade', 'cls', 'group', 'category', 'courseMap', 'note', 'cond', 'required', 'teachers', 'enroll', 'timeText', 'syllabus'];
+  function normalize(c) {
+    for (const k of STR_FIELDS) c[k] = c[k] == null ? '' : String(c[k]);
+    c.credits = Number(c.credits) || 0;
+    c.times = c.times.map(t => ({ day: t.day, periods: t.periods, room: String(t.room ?? '') }));
+    return c;
+  }
+
+  function showNotice(msg) {
+    const box = $('notice');
+    if (!msg) { box.hidden = true; return; }
+    box.hidden = false;
+    box.className = 'notice' + (msg.ok?.length ? '' : ' bad');
+    box.innerHTML = '<button class="x" title="關閉">✕</button>' +
+      (msg.ok?.length ? `<b>已匯入</b><ul>${msg.ok.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : '') +
+      (msg.err?.length ? `<b>沒有匯入</b><ul>${msg.err.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : '');
+    box.querySelector('.x').onclick = () => { box.hidden = true; };
+  }
+  function reloadWith(msg) {
+    sessionStorage.setItem(NOTICE_KEY, JSON.stringify(msg));
+    location.reload();
+  }
+
+  async function importHtmlFiles(files) {
+    let store = loadCourses();
+    const ok = [], err = [];
+    for (const f of files) {
+      if (!/\.html?$/i.test(f.name) && f.type !== 'text/html') { err.push(`${f.name}：不是 .html 檔`); continue; }
+      let page;
+      try { page = NckuParser.parsePage(await f.text()); }
+      catch (e) { err.push(`${f.name}：${e.message}`); continue; }
+      if (!sameSem(store.semester, page.semester) && store.courses.length) {
+        if (!confirm(`「${f.name}」是 ${semText(page.semester)} 的課，但目前的資料是 ${semText(store.semester)}。\n要清除舊學期的課程資料，改用新學期嗎？（各學期的排課方案會分開保存）`)) {
+          err.push(`${f.name}：學期和目前資料不同，已略過`); continue;
+        }
+        store = emptyStore();
+      }
+      store.semester = store.semester || page.semester;
+      const codes = new Set(page.courses.map(c => c.dept));
+      store.courses = store.courses.filter(c => !codes.has(c.dept));   // 同系所重新匯入：取代舊資料
+      const ids = new Set(store.courses.map(c => c.id));
+      for (const c of page.courses) if (!ids.has(c.id)) { store.courses.push(c); ids.add(c.id); }
+      const now = new Date().toISOString();
+      for (const code of codes) {
+        store.depts[code] = { name: page.deptNames[code], count: store.courses.filter(c => c.dept === code).length, importedAt: now };
+      }
+      ok.push(`${f.name}：${[...codes].map(code => `${store.depts[code].name} ${store.depts[code].count} 門`).join('、')}`);
+    }
+    if (ok.length && saveCourses(store)) reloadWith({ ok, err, openData: true });
+    else showNotice({ ok: [], err: err.length ? err : ['沒有讀到任何課程'] });
+  }
+
+  // 拖曳檔案到頁面任何地方都可以匯入
+  let fileDepth = 0;
+  const isFileDrag = e => [...(e.dataTransfer?.types || [])].includes('Files');
+  document.addEventListener('dragenter', e => { if (isFileDrag(e)) { fileDepth++; document.body.classList.add('file-over'); } });
+  document.addEventListener('dragleave', e => { if (isFileDrag(e) && --fileDepth <= 0) { fileDepth = 0; document.body.classList.remove('file-over'); } });
+  document.addEventListener('dragover', e => { if (isFileDrag(e)) e.preventDefault(); });
+  document.addEventListener('drop', e => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    fileDepth = 0; document.body.classList.remove('file-over');
+    const files = [...e.dataTransfer.files];
+    const json = files.filter(f => /\.json$/i.test(f.name));
+    if (json.length && json.length === files.length) importPlanFile(json[0]);
+    else if (files.length) importHtmlFiles(files);
+  });
+  document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => $('htmlFiles').click());
+  $('htmlFiles').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) importHtmlFiles(fs); };
+
+  const DATA = loadCourses();
+  DATA.courses = DATA.courses.filter(validCourse).map(normalize);
+  const hasData = DATA.courses.length > 0;
+  $('onboard').hidden = hasData;
+  $('app').hidden = !hasData;
+  const pending = sessionStorage.getItem(NOTICE_KEY);
+  sessionStorage.removeItem(NOTICE_KEY);
+  if (pending) { try { const m = JSON.parse(pending); if (m.ok?.length || m.err?.length) showNotice(m); if (m.openData) $('dataPanel').open = true; } catch (e) {} }
+
+  const PERIODS = ['0','1','2','3','4','N','5','6','7','8','9','A','B','C','D','E'];
+  const PTIME = { '0':'07:10','1':'08:10','2':'09:10','3':'10:10','4':'11:10','N':'12:10','5':'13:10','6':'14:10',
+                  '7':'15:10','8':'16:10','9':'17:10','A':'18:10','B':'19:10','C':'20:10','D':'21:10','E':'22:10' };
+  const DAYS = ['', '一', '二', '三', '四', '五', '六', '日'];
+  const RENDER_STEP = 150;
+  const STORE_KEY = planKey(DATA.semester);
+
+  const courses = DATA.courses;
+  const byId = new Map(courses.map(c => [c.id, c]));
+  courses.forEach(c => {
+    c._slots = new Set(c.times.flatMap(t => t.periods.map(p => t.day + p)));
+    c._hay = [c.name, c.teachers, c.code, c.seq, c.deptName, c.attr, c.note, c.category].join(' ').toLowerCase();
+  });
+
+  // ---------- state ----------
+  let state = loadState();
+  let hoverId = null, slotFilter = null, shown = RENDER_STEP;
+
+  function loadState(key = STORE_KEY) {
+    try {
+      const s = JSON.parse(localStorage.getItem(key));
+      if (s && Array.isArray(s.plans) && s.plans.length) {
+        s.plans.forEach(p => { p.name = String(p.name || '方案'); if (!Array.isArray(p.ids)) p.ids = []; });
+        if (!(s.cur >= 0 && s.cur < s.plans.length)) s.cur = 0;
+        return s;
+      }
+    } catch (e) {}
+    return { cur: 0, plans: [{ name: '方案 A', ids: [] }, { name: '方案 B', ids: [] }, { name: '方案 C', ids: [] }] };
+  }
+  const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  const plan = () => { const p = state.plans[state.cur]; p.manual ??= {}; p.lens ??= {}; return p; };
+  const selected = () => plan().ids.map(id => byId.get(id)).filter(Boolean);
+
+  // 依必修／選修統一顏色
+  const typeKey = c => c.required === '必修' ? 'req' : c.required === '選修' ? 'ele' : 'oth';
+  const colorOf = c => `var(--c-${typeKey(c)})`;
+  const typeTag = c => `<span class="tag t-${typeKey(c)}">${esc(c.required || '其他')}</span>`;
+
+  // 時間未定的課：使用者自行擺放的位置 plan().manual[id] = { day, start, len }
+  const isTbd = c => !c.times.length;
+  const defaultLen = c => Math.min(Math.max(+c.credits || 2, 1), 4);
+  function manualSlots(c) {
+    const m = plan().manual[c.id];
+    if (!m) return null;
+    const i = PERIODS.indexOf(m.start);
+    return { day: m.day, periods: PERIODS.slice(i, i + m.len) };
+  }
+  // 課程實際佔用的格子（已加入的未定課程用自行擺放的位置）
+  function slotsOf(c) {
+    if (!isTbd(c)) return c._slots;
+    const m = plan().ids.includes(c.id) && manualSlots(c);
+    return m ? new Set(m.periods.map(p => m.day + p)) : new Set();
+  }
+  function roomAt(c, d, p) {
+    if (isTbd(c)) return '自行擺放';
+    return c.times.find(t => t.day === d && t.periods.includes(p))?.room || '';
+  }
+
+  function occupied(exceptId) {
+    const m = new Map();
+    for (const c of selected()) if (c.id !== exceptId) for (const s of slotsOf(c)) {
+      if (!m.has(s)) m.set(s, []);
+      m.get(s).push(c);
+    }
+    return m;
+  }
+  const conflictsWith = (c, occ) => [...new Set([...slotsOf(c)].flatMap(s => occ.get(s) || []))];
+
+  // ---------- header ----------
+  const sem = DATA.semester;
+  $('meta').textContent = hasData ? `${semText(sem)}・${Object.keys(DATA.depts).length} 個系所・${courses.length} 門課` : '';
+
+  function renderTabs() {
+    $('tabs').innerHTML = '';
+    state.plans.forEach((p, i) => {
+      const b = document.createElement('button');
+      b.textContent = `${p.name}（${p.ids.filter(id => byId.has(id)).length}）`;
+      b.className = i === state.cur ? 'active' : '';
+      b.title = '點兩下可重新命名';
+      b.onclick = () => { state.cur = i; save(); renderAll(); };
+      b.ondblclick = () => { const n = prompt('方案名稱', p.name); if (n) { p.name = n; save(); renderTabs(); } };
+      $('tabs').appendChild(b);
+    });
+  }
+
+  // ---------- filters ----------
+  const deptSel = $('dept');
+  const deptNames = new Map();
+  for (const c of courses) if (!deptNames.has(c.dept)) deptNames.set(c.dept, `(${c.dept})${c.deptName}`);
+  for (const [code, d] of Object.entries(DATA.depts)) if (deptNames.has(code) && d?.name) deptNames.set(code, String(d.name));
+  [...deptNames].sort((a, b) => a[0].localeCompare(b[0])).forEach(([code, name]) => {
+    const o = document.createElement('option'); o.value = code; o.textContent = name; deptSel.appendChild(o);
+  });
+
+  const gradeSel = $('grade');
+  [...new Set(courses.map(c => c.grade).filter(Boolean))].sort().forEach(g => {
+    const o = document.createElement('option'); o.value = g; o.textContent = `${g} 年級`; gradeSel.appendChild(o);
+  });
+
+  // 篩選條件：表單上的值要按「送出」才會套用到 applied
+  const FIELDS = ['q', 'dept', 'grade', 'inclNoGrade', 'day', 'req', 'cred', 'hideConflict', 'hideTbd', 'onlyFree'];
+  const readForm = () => Object.fromEntries(FIELDS.map(id => [id, $(id).type === 'checkbox' ? $(id).checked : $(id).value]));
+  let applied = readForm();
+
+  function filtered() {
+    const f = applied;
+    const terms = f.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const { dept, grade, day, req, cred } = f;
+    const hideConf = f.hideConflict, hideTbd = f.hideTbd, onlyFree = f.onlyFree;
+    const occ = occupied();
+    return courses.filter(c => {
+      if (dept && c.dept !== dept) return false;
+      if (grade && c.grade !== grade && !(f.inclNoGrade && !c.grade)) return false;
+      if (req && c.required !== req) return false;
+      if (cred !== '' && (cred === '4' ? c.credits < 4 : c.credits !== +cred)) return false;
+      if (day && !c.times.some(t => t.day === +day)) return false;
+      if (slotFilter && !c._slots.has(slotFilter)) return false;
+      if (hideTbd && !c.times.length) return false;
+      if ((hideConf || onlyFree) && !plan().ids.includes(c.id) && conflictsWith(c, occ).length) return false;
+      if (onlyFree && !c.times.length) return false;
+      for (const t of terms) if (!c._hay.includes(t)) return false;
+      return true;
+    });
+  }
+
+  const fmtTimes = c => c.times.length
+    ? c.times.map(t => `${DAYS[t.day]} ${t.periods[0]}${t.periods.length > 1 ? '~' + t.periods.at(-1) : ''}${t.room ? ' ' + t.room : ''}`).join('、')
+    : (c.timeText || '時間未定');
+
+  function renderResults() {
+    const list = filtered();
+    const occ = occupied();
+    $('count').textContent = `找到 ${list.length} 門課`;
+    const box = $('results');
+    box.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    for (const c of list.slice(0, shown)) {
+      const added = plan().ids.includes(c.id);
+      const conf = added ? [] : conflictsWith(c, occ);
+      const el = document.createElement('div');
+      el.className = 'course' + (added ? ' added' : conf.length ? ' conflict' : '');
+      el.innerHTML = `
+        <div class="name">${esc(c.name)}</div>
+        <div class="act"><button class="${added ? '' : 'primary'}">${added ? '移除' : '加入'}</button></div>
+        <div class="sub">${typeTag(c)}<span class="tag">${c.credits} 學分</span>${conf.length ? `<span class="tag bad">衝堂：${esc(conf.map(x => x.name).join('、'))}</span>` : ''}</div>
+        <div class="sub">${esc(c.teachers || '（未定教師）')}・${esc(c.deptName)} ${esc(c.grade)}${esc(c.cls)}・<span class="seq">${esc(c.seq || c.code)}</span></div>
+        <div class="sub">${esc(fmtTimes(c))}</div>
+        ${c.note ? `<div class="sub">備註：${esc(c.note)}</div>` : ''}`;
+      el.querySelector('button').onclick = () => toggle(c.id);
+      el.onmouseenter = () => { hoverId = c.id; renderGrid(); };
+      el.onmouseleave = () => { hoverId = null; renderGrid(); };
+      frag.appendChild(el);
+    }
+    box.appendChild(frag);
+    if (list.length > shown) {
+      const m = document.createElement('div'); m.className = 'more';
+      const b = document.createElement('button'); b.textContent = `顯示更多（還有 ${list.length - shown} 門）`;
+      b.onclick = () => { shown += RENDER_STEP; renderResults(); };
+      m.appendChild(b); box.appendChild(m);
+    }
+  }
+
+  // ---------- timetable ----------
+  function renderGrid() {
+    const sel = selected();
+    const hover = hoverId && !plan().ids.includes(hoverId) ? byId.get(hoverId) : null;
+    const all = hover ? [...sel, hover] : sel;
+    const usedSlots = all.flatMap(c => [...slotsOf(c)]);
+    const usedDays = new Set(usedSlots.map(s => +s[0]));
+    const days = [1, 2, 3, 4, 5, ...[6, 7].filter(d => usedDays.has(d) || slotFilter?.[0] == d)];
+    const usedP = new Set(usedSlots.map(s => s.slice(1)));
+    const showAll = $('allPeriods').checked;
+    const periods = PERIODS.filter(p => showAll || '12345678N'.includes(p) || usedP.has(p)
+                                        || (slotFilter && slotFilter.slice(1) === p));
+    const occ = occupied();
+
+    let h = '<tr><th class="p"></th>' + days.map(d => `<th>星期${DAYS[d]}</th>`).join('') + '</tr>';
+    for (const p of periods) {
+      h += `<tr><th class="p"><b>${p}</b>${PTIME[p]}</th>`;
+      for (const d of days) {
+        const key = d + p;
+        const here = occ.get(key) || [];
+        const pi = PERIODS.indexOf(p);
+        const prevKey = d + PERIODS[pi - 1];
+        let inner = here.map(c => {
+          const cont = slotsOf(c).has(prevKey) && periods.includes(PERIODS[pi - 1]);
+          const room = roomAt(c, d, p);
+          const manual = isTbd(c);
+          return `<div class="blk ${here.length > 1 ? 'conf' : ''} ${manual ? 'manual' : ''}" ${manual ? `draggable="true" data-id="${esc(c.id)}"` : ''}
+                   style="background:${colorOf(c)}" title="${esc(c.name)}\n${esc(c.teachers)}\n${esc(room)}${manual ? '\n（可拖曳移動）' : ''}">${cont ? '' : `<b>${esc(c.name)}</b><div class="r">${esc(room)}</div>`}</div>`;
+        }).join('');
+        if (hover && hover._slots.has(key)) {
+          inner += `<div class="blk ghost ${here.length ? 'conf' : ''}"><b>${esc(hover.name)}</b><div class="r">${esc(roomAt(hover, d, p))}</div></div>`;
+        }
+        h += `<td data-slot="${key}" class="${slotFilter === key ? 'sel-slot' : ''}">${inner}</td>`;
+      }
+      h += '</tr>';
+    }
+    $('grid').innerHTML = h;
+    renderTray();
+  }
+  $('allPeriods').addEventListener('change', () => renderGrid());
+
+  // ---------- 時間未定課程：懸浮區 + 拖曳 ----------
+  function renderTray() {
+    const tbd = selected().filter(isTbd);
+    $('tray').classList.toggle('on', tbd.length > 0);
+    const unplaced = tbd.filter(c => !plan().manual[c.id]);
+    const list = $('trayList');
+    if (!unplaced.length) { list.innerHTML = '<div class="tray-empty">都已擺進課表</div>'; return; }
+    list.innerHTML = unplaced.map(c => {
+      const len = plan().lens[c.id] || defaultLen(c);
+      return `<div class="tray-item" draggable="true" data-id="${esc(c.id)}" style="background:${colorOf(c)}" title="${esc(c.timeText || '時間未定')}">
+        <b>${esc(c.name)}</b>${esc(c.teachers || '')}
+        <div class="len">佔 <button type="button" data-len="-1">−</button><span>${len}</span><button type="button" data-len="1">＋</button> 節</div>
+      </div>`;
+    }).join('');
+  }
+  $('trayList').addEventListener('click', e => {
+    const b = e.target.closest('button[data-len]');
+    if (!b) return;
+    const id = b.closest('.tray-item').dataset.id;
+    plan().lens[id] = Math.min(Math.max((plan().lens[id] || defaultLen(byId.get(id))) + +b.dataset.len, 1), 8);
+    save(); renderTray();
+  });
+
+  let dragId = null;
+  document.addEventListener('dragstart', e => {
+    const el = e.target.closest?.('[draggable="true"][data-id]');
+    if (!el) return;
+    dragId = el.dataset.id;
+    e.dataTransfer.setData('text/plain', dragId);
+    e.dataTransfer.effectAllowed = 'move';
+  });
+  document.addEventListener('dragend', () => {
+    dragId = null;
+    document.querySelectorAll('.drop-ok').forEach(x => x.classList.remove('drop-ok'));
+    $('tray').classList.remove('drop-hover');
+  });
+  $('grid').addEventListener('dragover', e => {
+    const td = e.target.closest('td[data-slot]');
+    if (!td || !dragId) return;
+    e.preventDefault();
+    document.querySelectorAll('.drop-ok').forEach(x => x.classList.remove('drop-ok'));
+    // 標出放下後會佔的格子
+    const c = byId.get(dragId);
+    const len = plan().manual[dragId]?.len || plan().lens[dragId] || defaultLen(c);
+    const d = td.dataset.slot[0], i = PERIODS.indexOf(td.dataset.slot.slice(1));
+    PERIODS.slice(i, i + len).forEach(p => $('grid').querySelector(`td[data-slot="${d}${p}"]`)?.classList.add('drop-ok'));
+  });
+  $('grid').addEventListener('drop', e => {
+    const td = e.target.closest('td[data-slot]');
+    if (!td || !dragId) return;
+    e.preventDefault();
+    const m = plan().manual;
+    const len = m[dragId]?.len || plan().lens[dragId] || defaultLen(byId.get(dragId));
+    const i = PERIODS.indexOf(td.dataset.slot.slice(1));
+    m[dragId] = { day: +td.dataset.slot[0], start: PERIODS[i], len: Math.min(len, PERIODS.length - i) };
+    dragId = null;
+    save(); renderAll();
+  });
+  $('tray').addEventListener('dragover', e => { if (dragId && plan().manual[dragId]) { e.preventDefault(); $('tray').classList.add('drop-hover'); } });
+  $('tray').addEventListener('dragleave', () => $('tray').classList.remove('drop-hover'));
+  $('tray').addEventListener('drop', e => {
+    if (!dragId) return;
+    e.preventDefault();
+    const m = plan().manual;
+    if (m[dragId]) { plan().lens[dragId] = m[dragId].len; delete m[dragId]; }
+    dragId = null;
+    save(); renderAll();
+  });
+
+  $('grid').addEventListener('click', e => {
+    if (e.target.closest('.blk.manual')) return;
+    const td = e.target.closest('td[data-slot]');
+    if (!td) return;
+    slotFilter = slotFilter === td.dataset.slot ? null : td.dataset.slot;
+    shown = RENDER_STEP;
+    renderSlotFilter(); renderGrid(); renderResults();
+  });
+  function renderSlotFilter() {
+    const box = $('slotFilter');
+    box.classList.toggle('on', !!slotFilter);
+    if (slotFilter) box.querySelector('span').textContent = `只顯示 星期${DAYS[slotFilter[0]]} 第 ${slotFilter.slice(1)} 節 的課`;
+  }
+  $('clearSlot').onclick = () => { slotFilter = null; renderSlotFilter(); renderGrid(); renderResults(); };
+
+  // ---------- selected list ----------
+  function renderSelected() {
+    const sel = selected();
+    const occ = occupied();
+    const credits = sel.reduce((a, c) => a + (+c.credits || 0), 0);
+    $('credits').textContent = credits;
+    const nConf = sel.filter(c => conflictsWith(c, occupied(c.id)).length).length;
+    $('conflictStat').innerHTML = nConf ? `<span class="warn">⚠ ${nConf} 門衝堂</span>` : '';
+    const box = $('selected');
+    if (!sel.length) { box.innerHTML = '<div class="empty">從左邊搜尋課程並按「加入」。滑鼠移到課程上可以在課表預覽位置；點課表空格可以篩選該時段的課。</div>'; return; }
+    box.innerHTML = '';
+    for (const c of sel) {
+      const conf = conflictsWith(c, occupied(c.id));
+      const el = document.createElement('div');
+      el.className = 'sel-item';
+      el.innerHTML = `
+        <span class="dot" style="background:${colorOf(c)}"></span>
+        <div>
+          <div><b>${esc(c.name)}</b> <span class="tag">${c.credits} 學分</span>${typeTag(c)} <span class="seq">${esc(c.seq || c.code)}</span></div>
+          <div class="sub">${esc(c.teachers)}・${esc(c.deptName)}・${esc(fmtTimes(c))}
+            ${safeUrl(c.syllabus) ? `・<a href="${esc(c.syllabus)}" target="_blank" rel="noopener noreferrer">課程大綱</a>` : ''}</div>
+          ${conf.length ? `<div class="sub warn">與 ${esc(conf.map(x => x.name).join('、'))} 衝堂</div>` : ''}
+          ${isTbd(c) ? (() => { const m = manualSlots(c);
+              return m ? `<div class="sub">時間未定，自行擺放於 星期${DAYS[m.day]} ${m.periods[0]}${m.periods.length > 1 ? '~' + m.periods.at(-1) : ''} 節</div>`
+                       : '<div class="sub warn">時間未定，尚未擺進課表（可從課表左側拖曳）</div>'; })() : ''}
+          ${c.cond ? `<div class="sub">限選：${esc(c.cond)}</div>` : ''}
+        </div>
+        <button>移除</button>`;
+      el.querySelector('button').onclick = () => toggle(c.id);
+      box.appendChild(el);
+    }
+  }
+
+  function toggle(id) {
+    const ids = plan().ids;
+    const i = ids.indexOf(id);
+    if (i >= 0) { ids.splice(i, 1); delete plan().manual[id]; } else ids.push(id);
+    if (hoverId === id) hoverId = null;
+    save(); renderAll();
+  }
+
+  function renderAll() { renderTabs(); renderGrid(); renderSelected(); renderResults(); }
+
+  // ---------- events ----------
+  const sameAsApplied = () => JSON.stringify(readForm()) === JSON.stringify(applied);
+  function summarize(f) {
+    const parts = [];
+    if (f.q.trim()) parts.push(`「${f.q.trim()}」`);
+    if (f.dept) parts.push(deptSel.selectedOptions[0].textContent);
+    if (f.grade) parts.push(`${f.grade} 年級${f.inclNoGrade ? '（含不分年級）' : ''}`);
+    if (f.day) parts.push(`星期${DAYS[f.day]}`);
+    if (f.req) parts.push(f.req);
+    if (f.cred) parts.push(`${f.cred === '4' ? '4+' : f.cred} 學分`);
+    if (f.hideConflict) parts.push('不衝堂');
+    if (f.hideTbd) parts.push('時間已定');
+    if (f.onlyFree) parts.push('落在空堂');
+    return parts.length ? parts.join('・') : '無篩選條件';
+  }
+  function renderApplyState() {
+    const dirty = !sameAsApplied();
+    const st = $('applyState');
+    $('btnApply').classList.toggle('dirty', dirty);
+    st.className = 'apply-state ' + (dirty ? 'dirty' : 'ok');
+    st.textContent = dirty ? '條件已變更，請按送出套用' : `✓ 已套用：${summarize(applied)}`;
+  }
+  $('filterForm').addEventListener('input', renderApplyState);
+  $('filterForm').addEventListener('submit', e => {
+    e.preventDefault();
+    applied = readForm();
+    shown = RENDER_STEP;
+    renderResults();
+    renderApplyState();
+    $('results').scrollTop = 0;
+    $('results').classList.remove('flash'); void $('results').offsetWidth; $('results').classList.add('flash');
+  });
+  $('btnReset').onclick = () => {
+    $('filterForm').reset();
+    renderApplyState();
+  };
+
+  $('btnClear').onclick = () => { if (confirm(`確定清空「${plan().name}」？`)) { plan().ids = []; plan().manual = {}; plan().lens = {}; save(); renderAll(); } };
+  // 匯出的方案檔會附上方案用到的課程資料，換裝置或分享給同學時不用重新匯入 HTML
+  $('btnExport').onclick = () => {
+    if (!plan().ids.length) { alert('這個方案還沒有課程'); return; }
+    const strip = ({ _slots, _hay, ...c }) => c;
+    const p = plan();
+    const out = { app: 'ncku-prescheduler', semester: DATA.semester, plan: { name: p.name, ids: p.ids, manual: p.manual, lens: p.lens },
+                  courses: selected().map(strip) };
+    const blob = new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `${p.name}.json`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $('btnImport').onclick = () => $('fileImport').click();
+  $('fileImport').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importPlanFile(f); };
+
+  async function importPlanFile(f) {
+    let j;
+    try { j = JSON.parse(await f.text()); } catch (err) { showNotice({ err: [`${f.name}：不是正確的方案檔`] }); return; }
+    if (!j || typeof j !== 'object' || !j.plan || !Array.isArray(j.plan.ids)) { showNotice({ err: [`${f.name}：不是正確的方案檔`] }); return; }
+    const fileSem = j.semester && /^\d+$/.test(j.semester.year) && /^\d$/.test(j.semester.sem) ? { year: j.semester.year, sem: j.semester.sem } : null;
+    let store = loadCourses();
+    if (!sameSem(store.semester, fileSem) && store.courses.length) {
+      if (!confirm(`方案檔是 ${semText(fileSem)}，目前的課程資料是 ${semText(store.semester)}。\n要清除目前的課程資料，改用方案檔的學期嗎？`)) return;
+      store = emptyStore();
+    }
+    store.semester = store.semester || fileSem;
+    // 補進方案檔附帶、但目前沒有的課程
+    const have = new Set(store.courses.map(c => c.id));
+    let added = 0;
+    const wanted = new Set(j.plan.ids);
+    for (const c of (Array.isArray(j.courses) ? j.courses : []).filter(c => validCourse(c) && wanted.has(c.id)).map(normalize)) {
+      if (have.has(c.id)) continue;
+      store.courses.push(c); have.add(c.id); added++;
+      const d = store.depts[c.dept] || (store.depts[c.dept] = { name: `${c.dept} ${c.deptName}`.trim(), count: 0, importedAt: new Date().toISOString(), fromPlan: true });
+      if (d.fromPlan) d.count++;
+    }
+    if (added && !saveCourses(store)) return;
+    // 寫進該學期目前選中的方案
+    const ids = j.plan.ids.filter(id => typeof id === 'string' && have.has(id));
+    const key = planKey(store.semester);
+    const st = key === STORE_KEY ? state : loadState(key);
+    const p = st.plans[st.cur];
+    const obj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+    p.ids = ids;
+    if (typeof j.plan.name === 'string' && j.plan.name.trim()) p.name = j.plan.name.trim().slice(0, 30);
+    p.manual = Object.fromEntries(Object.entries(obj(j.plan.manual)).filter(([id, m]) => ids.includes(id) && m
+      && Number.isInteger(m.day) && m.day >= 1 && m.day <= 7 && PERIODS.includes(m.start) && Number.isInteger(m.len) && m.len >= 1 && m.len <= 16));
+    p.lens = Object.fromEntries(Object.entries(obj(j.plan.lens)).filter(([id, n]) => ids.includes(id) && Number.isInteger(n) && n >= 1 && n <= 8));
+    localStorage.setItem(key, JSON.stringify(st));
+    const missing = j.plan.ids.length - ids.length;
+    reloadWith({ ok: [`${f.name}：${ids.length} 門課放進「${p.name}」${added ? `（另外補進 ${added} 門課程資料）` : ''}`],
+                 err: missing ? [`${missing} 門課在目前的資料裡找不到，沒有放進方案`] : [] });
+  }
+
+  // ---------- 課程資料管理 ----------
+  function renderDeptList() {
+    const entries = Object.entries(DATA.depts).sort((a, b) => a[0].localeCompare(b[0]));
+    $('dataSummary').textContent = `（${semText(DATA.semester)}，${entries.length} 個系所）`;
+    const fmt = s => { const d = new Date(s); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()} 匯入`; };
+    $('deptList').innerHTML = entries.map(([code, d]) => `<div class="dept-row"><span>${esc(d.name)}</span>
+      <span class="muted">${+d.count || 0} 門・${d.fromPlan ? '來自方案檔' : esc(fmt(d.importedAt))}</span>
+      <button type="button" data-rm="${esc(code)}" title="移除這個系所的課程資料">移除</button></div>`).join('');
+  }
+  $('deptList').addEventListener('click', e => {
+    const code = e.target.closest('button[data-rm]')?.dataset.rm;
+    if (!code) return;
+    const store = loadCourses();
+    if (!confirm(`移除「${store.depts[code]?.name || code}」的課程資料？\n已經排進方案的這些課也會從課表消失，之後重新匯入就會回來。`)) return;
+    store.courses = store.courses.filter(c => c.dept !== code);
+    delete store.depts[code];
+    saveCourses(store);
+    reloadWith({ openData: true });
+  });
+  $('btnClearData').onclick = () => {
+    if (!confirm('清除所有匯入的課程資料？（排課方案會保留，重新匯入同一學期的課程後就會恢復）')) return;
+    localStorage.removeItem(COURSE_KEY);
+    location.reload();
+  };
+  $('btnCopySeq').onclick = async () => {
+    const txt = selected().map(c => `${c.seq || c.code}\t${c.name}`).join('\n');
+    try { await navigator.clipboard.writeText(txt); alert('已複製選課序號'); }
+    catch { prompt('複製以下內容', txt); }
+  };
+
+  // ---------- 一鍵匯入必修 ----------
+  const CLASS_CHARS = '甲乙丙丁戊己';
+  // 不匯入系上保留時段的佔位列：「通識課程」，以及沒有選課序號的「大學國文（二）」「外國語言（二）」「體育（二）」等
+  const BULK_EXCLUDE = ['通識課程'];
+  const isPlaceholder = c => !c.seq || BULK_EXCLUDE.includes(c.name.trim());
+  const reqCourses = courses.filter(c => c.required === '必修' && c.grade && !isPlaceholder(c));
+  const fillSel = (sel, opts, placeholder) => {
+    sel.innerHTML = (placeholder ? `<option value="">${placeholder}</option>` : '') +
+      opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+  };
+  fillSel($('bulkDept'), [...deptNames].filter(([code]) => reqCourses.some(c => c.dept === code))
+    .sort((a, b) => a[0].localeCompare(b[0])), '選擇系所');
+
+  function bulkCandidates() {
+    const dept = $('bulkDept').value, grade = $('bulkGrade').value, cls = $('bulkCls').value;
+    if (!dept || !grade) return [];
+    const list = reqCourses.filter(c => c.dept === dept && c.grade === grade && (
+      !cls || !c.cls || (CLASS_CHARS.includes(cls) ? c.cls.includes(cls) : c.cls === cls)));
+    // 同名課若有多個符合的班，只取第一個
+    const seen = new Set();
+    return list.filter(c => !seen.has(c.name) && seen.add(c.name));
+  }
+  function renderBulk(which) {
+    const dept = $('bulkDept').value;
+    if (which === 'dept') {
+      const grades = [...new Set(reqCourses.filter(c => c.dept === dept).map(c => c.grade))].sort();
+      fillSel($('bulkGrade'), grades.map(g => [g, `${g} 年級`]), '選擇年級');
+      if (grades.length === 1) $('bulkGrade').value = grades[0];
+    }
+    if (which === 'dept' || which === 'grade') {
+      const grade = $('bulkGrade').value;
+      const raw = reqCourses.filter(c => c.dept === dept && c.grade === grade).map(c => c.cls).filter(Boolean);
+      const classes = new Set();
+      for (const s of raw) {
+        if ([...s].every(ch => CLASS_CHARS.includes(ch))) [...s].forEach(ch => classes.add(ch));
+        else classes.add(s);
+      }
+      const opts = [...classes].sort((a, b) => CLASS_CHARS.indexOf(a) - CLASS_CHARS.indexOf(b)).map(x => [x, CLASS_CHARS.includes(x) ? `${x}班` : x]);
+      fillSel($('bulkCls'), opts.length ? opts : [['', '不分班']], opts.length > 1 ? '全部班別' : null);
+      if (opts.length > 1) $('bulkCls').value = opts[0][0];  // 有分班時預設第一班，避免同一門課匯入兩個班
+    }
+    const list = bulkCandidates();
+    const have = new Set(plan().ids);
+    $('btnBulk').disabled = !list.length;
+    $('bulkPreview').innerHTML = list.length
+      ? `將匯入 ${list.filter(c => !have.has(c.id)).length} 門（共 ${list.length} 門必修，${list.reduce((a, c) => a + c.credits, 0)} 學分；不含「通識課程」和國文、外語、體育等沒有選課序號的保留時段）：<br>` +
+        list.map(c => `${have.has(c.id) ? '✓ ' : '・'}${esc(c.name)}${c.times.length ? '' : '（時間未定）'}`).join('<br>')
+      : (dept && $('bulkGrade').value ? '找不到符合的必修課' : '');
+    $('bulkMsg').textContent = '';
+  }
+  $('bulkDept').addEventListener('change', () => renderBulk('dept'));
+  $('bulkGrade').addEventListener('change', () => renderBulk('grade'));
+  $('bulkCls').addEventListener('change', () => renderBulk());
+  $('btnBulk').onclick = () => {
+    const list = bulkCandidates();
+    const ids = plan().ids;
+    const added = list.filter(c => !ids.includes(c.id));
+    added.forEach(c => ids.push(c.id));
+    save(); renderAll(); renderBulk();
+    const tbd = added.filter(isTbd).length;
+    $('bulkMsg').textContent = `已匯入 ${added.length} 門` + (list.length - added.length ? `，${list.length - added.length} 門原本就在課表` : '') +
+      (tbd ? `；${tbd} 門時間未定，在課表左側` : '');
+  };
+
+  renderSlotFilter();
+  renderApplyState();
+  renderDeptList();
+  renderAll();
+})();
+</script>
+</body>
+</html>
