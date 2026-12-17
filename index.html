@@ -566,7 +566,8 @@ const NckuParser = (() => {
     return { cur: 0, plans: [{ name: '方案 A', ids: [] }, { name: '方案 B', ids: [] }, { name: '方案 C', ids: [] }] };
   }
   const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
-  const plan = () => { const p = state.plans[state.cur]; p.manual ??= {}; p.lens ??= {}; return p; };
+  // bulk：上一次「一鍵匯入必修」加進來的課（再次匯入時會先移除這些）
+  const plan = () => { const p = state.plans[state.cur]; p.manual ??= {}; p.lens ??= {}; if (!Array.isArray(p.bulk)) p.bulk = []; return p; };
   const selected = () => plan().ids.map(id => byId.get(id)).filter(Boolean);
 
   // 依必修／選修統一顏色
@@ -866,7 +867,7 @@ const NckuParser = (() => {
   function toggle(id) {
     const ids = plan().ids;
     const i = ids.indexOf(id);
-    if (i >= 0) { ids.splice(i, 1); delete plan().manual[id]; } else ids.push(id);
+    if (i >= 0) { ids.splice(i, 1); delete plan().manual[id]; plan().bulk = plan().bulk.filter(x => x !== id); } else ids.push(id);
     if (hoverId === id) hoverId = null;
     save(); renderAll();
   }
@@ -916,13 +917,13 @@ const NckuParser = (() => {
     renderApplyState();
   };
 
-  $('btnClear').onclick = () => { if (confirm(`確定清空「${plan().name}」？`)) { plan().ids = []; plan().manual = {}; plan().lens = {}; save(); renderAll(); } };
+  $('btnClear').onclick = () => { if (confirm(`確定清空「${plan().name}」？`)) { plan().ids = []; plan().manual = {}; plan().lens = {}; plan().bulk = []; save(); renderAll(); } };
   // 匯出的方案檔會附上方案用到的課程資料，換裝置或分享給同學時不用重新匯入 HTML
   $('btnExport').onclick = () => {
     if (!plan().ids.length) { alert('這個方案還沒有課程'); return; }
     const strip = ({ _slots, _hay, ...c }) => c;
     const p = plan();
-    const out = { app: 'ncku-prescheduler', semester: DATA.semester, plan: { name: p.name, ids: p.ids, manual: p.manual, lens: p.lens },
+    const out = { app: 'ncku-prescheduler', semester: DATA.semester, plan: { name: p.name, ids: p.ids, manual: p.manual, lens: p.lens, bulk: p.bulk },
                   courses: selected().map(strip) };
     const blob = new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -965,6 +966,7 @@ const NckuParser = (() => {
     p.manual = Object.fromEntries(Object.entries(obj(j.plan.manual)).filter(([id, m]) => ids.includes(id) && m
       && Number.isInteger(m.day) && m.day >= 1 && m.day <= 7 && PERIODS.includes(m.start) && Number.isInteger(m.len) && m.len >= 1 && m.len <= 16));
     p.lens = Object.fromEntries(Object.entries(obj(j.plan.lens)).filter(([id, n]) => ids.includes(id) && Number.isInteger(n) && n >= 1 && n <= 8));
+    p.bulk = Array.isArray(j.plan.bulk) ? j.plan.bulk.filter(id => ids.includes(id)) : [];
     localStorage.setItem(key, JSON.stringify(st));
     const missing = j.plan.ids.length - ids.length;
     reloadWith({ ok: [`${f.name}：${ids.length} 門課放進「${p.name}」${added ? `（另外補進 ${added} 門課程資料）` : ''}`],
@@ -1044,10 +1046,13 @@ const NckuParser = (() => {
       if (opts.length > 1) $('bulkCls').value = opts[0][0];  // 有分班時預設第一班，避免同一門課匯入兩個班
     }
     const list = bulkCandidates();
-    const have = new Set(plan().ids);
+    const drop = bulkToRemove(list);
+    const have = new Set(plan().ids.filter(id => !drop.includes(id)));
+    const dropNames = drop.map(id => byId.get(id)?.name).filter(Boolean);
     $('btnBulk').disabled = !list.length;
     $('bulkPreview').innerHTML = list.length
-      ? `將匯入 ${list.filter(c => !have.has(c.id)).length} 門（共 ${list.length} 門必修，${list.reduce((a, c) => a + c.credits, 0)} 學分；不含「通識課程」和國文、外語、體育等沒有選課序號的保留時段）：<br>` +
+      ? (dropNames.length ? `<span class="warn">會先移除上次匯入的 ${dropNames.length} 門：${esc(dropNames.join('、'))}</span><br>` : '') +
+        `將匯入 ${list.filter(c => !have.has(c.id)).length} 門（共 ${list.length} 門必修，${list.reduce((a, c) => a + c.credits, 0)} 學分；不含「通識課程」和國文、外語、體育等沒有選課序號的保留時段）：<br>` +
         list.map(c => `${have.has(c.id) ? '✓ ' : '・'}${esc(c.name)}${c.times.length ? '' : '（時間未定）'}`).join('<br>')
       : (dept && $('bulkGrade').value ? '找不到符合的必修課' : '');
     $('bulkMsg').textContent = '';
@@ -1056,15 +1061,28 @@ const NckuParser = (() => {
   $('bulkDept').addEventListener('change', () => renderBulk('dept'));
   $('bulkGrade').addEventListener('change', () => renderBulk('grade'));
   $('bulkCls').addEventListener('change', () => renderBulk());
+  // 上一次一鍵匯入、這次不在名單裡的課（會被移除）
+  const bulkToRemove = list => {
+    const keep = new Set(list.map(c => c.id));
+    return plan().bulk.filter(id => plan().ids.includes(id) && !keep.has(id));
+  };
   $('btnBulk').onclick = () => {
     const list = bulkCandidates();
-    const ids = plan().ids;
+    const p = plan();
+    const drop = bulkToRemove(list);
+    p.ids = p.ids.filter(id => !drop.includes(id));
+    drop.forEach(id => { delete p.manual[id]; delete p.lens[id]; });
+    const ids = p.ids;
+    const prevBulk = new Set(p.bulk);
     const added = list.filter(c => !ids.includes(c.id));
     added.forEach(c => ids.push(c.id));
+    // 這次的匯入名單：新加入的＋上次就是匯入進來的；原本自己手動加的課不算，之後不會被清掉
+    p.bulk = list.map(c => c.id).filter(id => prevBulk.has(id) || added.some(c => c.id === id));
     save(); renderAll(); renderBulk();
     const tbd = added.filter(isTbd).length;
-    $('bulkMsg').textContent = `已匯入 ${added.length} 門` + (list.length - added.length ? `，${list.length - added.length} 門原本就在課表` : '') +
-      (tbd ? `；${tbd} 門時間未定，在課表左側` : '');
+    const kept = list.length - added.length;
+    $('bulkMsg').textContent = (drop.length ? `移除上次匯入的 ${drop.length} 門，` : '') + `已匯入 ${added.length} 門` +
+      (kept ? `，${kept} 門原本就在課表` : '') + (tbd ? `；${tbd} 門時間未定，在課表左側` : '');
     // 匯入後收起這個區塊，摘要顯示在標題旁
     $('bulkDone').textContent = `✓ ${$('bulkMsg').textContent}`;
     $('bulk').open = false;
