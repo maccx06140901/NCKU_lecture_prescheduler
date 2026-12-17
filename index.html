@@ -282,7 +282,7 @@
 </main>
 
 <footer>
-  非官方工具，與國立成功大學無關。內建的通識、第二外語課程是從學校課程查詢系統整理的快照，可能已有異動；其他課程資料由使用者自己存檔匯入，只保存在你的瀏覽器，不會上傳。<br>
+  非官方工具，與國立成功大學無關。內建的系所課程是從學校課程查詢系統整理的快照，可能已有異動；沒有內建的系所由使用者自己存檔匯入，只保存在你的瀏覽器，不會上傳。<br>
   開課、上課時間、人數與選課規定，請以 <a href="https://course.ncku.edu.tw/" target="_blank" rel="noopener noreferrer">成大課程資訊及選課系統</a> 為準。這個工具不會、也不需要你的學號或密碼。
 </footer>
 
@@ -508,7 +508,7 @@ const NckuParser = (() => {
   const DATA = loadCourses();
   DATA.courses = DATA.courses.filter(validCourse).map(normalize);
 
-  // 內建的通識、第二外語課程（學期相同時才使用；使用者自己匯入同一系所時以自己匯入的為準）
+  // 內建的系所課程（學期相同時才使用；使用者自己匯入同一系所時以自己匯入的為準）
   const BUILTIN = window.NCKU_BUILTIN && Array.isArray(window.NCKU_BUILTIN.courses) ? window.NCKU_BUILTIN : null;
   const builtinDate = BUILTIN ? String(BUILTIN.fetchedAt || '').slice(0, 10).replace(/-/g, '/') : '';
   if (BUILTIN && (!DATA.courses.length || sameSem(DATA.semester, BUILTIN.semester))) {
@@ -530,7 +530,7 @@ const NckuParser = (() => {
   if (!hasData) $('dataPanel').open = true;
   if (builtinNames.length) {
     $('builtinNote').hidden = false;
-    $('builtinNote').textContent = `已內建：${builtinNames.join('、')}（${builtinDate} 的資料，可能已有異動）`;
+    $('builtinNote').textContent = `已內建 ${builtinNames.length} 個系所的課程（${builtinDate} 的資料，可能已有異動），清單見下方；沒有的系所可以自己匯入。`;
   }
   const pending = sessionStorage.getItem(NOTICE_KEY);
   sessionStorage.removeItem(NOTICE_KEY);
@@ -994,7 +994,7 @@ const NckuParser = (() => {
     reloadWith({ openData: true });
   });
   $('btnClearData').onclick = () => {
-    if (!confirm('清除所有你自己匯入的課程資料？（內建的通識、第二外語會保留；排課方案也會保留，重新匯入後就會恢復）')) return;
+    if (!confirm('清除所有你自己匯入的課程資料？（內建的系所課程會保留；排課方案也會保留，重新匯入後就會恢復）')) return;
     localStorage.removeItem(COURSE_KEY);
     location.reload();
   };
