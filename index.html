@@ -47,6 +47,19 @@
   .submit-row { display: flex; gap: 8px; align-items: center; }
   .submit-row #btnApply { min-width: 84px; }
   .apply-state { font-size: 12px; }
+  .days { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .days .lbl { color: var(--muted); font-size: 13px; margin-right: 2px; }
+  .chip input { position: absolute; opacity: 0; pointer-events: none; }
+  .chip span { display: inline-block; min-width: 30px; text-align: center; padding: 3px 0; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; user-select: none; }
+  .chip span:hover { border-color: var(--accent); }
+  .chip input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .result-bar { padding: 8px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
+  .sum-applied { font-weight: normal; font-size: 12px; color: var(--ok); margin-left: 6px; }
+  .sum-applied.dirty { color: var(--bad); }
+  details[open] > summary .sum-applied { display: none; }
+  .sum-done { font-weight: normal; font-size: 12px; color: var(--ok); margin-left: 6px; }
+  details[open] > summary .sum-done { display: none; }
   .apply-state.ok { color: var(--ok); }
   .apply-state.dirty { color: var(--bad); font-weight: 600; }
   #btnApply.dirty { box-shadow: 0 0 0 3px #f2b8b8; }
@@ -181,7 +194,7 @@
       </div>
     </details>
     <details class="bulk" id="bulk" open>
-      <summary>一鍵匯入必修</summary>
+      <summary>一鍵匯入必修 <span id="bulkDone" class="sum-done"></span></summary>
       <div class="bulk-body">
         <select id="bulkDept"><option value="">選擇系所</option></select>
         <div class="row">
@@ -195,6 +208,8 @@
         </div>
       </div>
     </details>
+    <details class="bulk" id="filterBox" open>
+    <summary>篩選條件 <span id="filterSummary" class="sum-applied"></span></summary>
     <form class="filters" id="filterForm" autocomplete="off">
       <input type="text" id="q" placeholder="搜尋課名、老師、課程碼、序號（空白分隔多個關鍵字）">
       <select id="dept"><option value="">全部系所</option></select>
@@ -202,12 +217,18 @@
         <select id="grade"><option value="">任何年級</option></select>
         <label><input type="checkbox" id="inclNoGrade" checked> 含不分年級的課</label>
       </div>
+      <div class="days" title="可以複選；有任一天上課的課都會列出">
+        <span class="lbl">星期</span>
+        <label class="chip"><input type="checkbox" name="day" value="1"><span>一</span></label>
+        <label class="chip"><input type="checkbox" name="day" value="2"><span>二</span></label>
+        <label class="chip"><input type="checkbox" name="day" value="3"><span>三</span></label>
+        <label class="chip"><input type="checkbox" name="day" value="4"><span>四</span></label>
+        <label class="chip"><input type="checkbox" name="day" value="5"><span>五</span></label>
+        <label class="chip"><input type="checkbox" name="day" value="6"><span>六</span></label>
+        <label class="chip"><input type="checkbox" name="day" value="7"><span>日</span></label>
+        <span class="muted">（不選＝任何星期）</span>
+      </div>
       <div class="row">
-        <select id="day">
-          <option value="">任何星期</option>
-          <option value="1">星期一</option><option value="2">星期二</option><option value="3">星期三</option>
-          <option value="4">星期四</option><option value="5">星期五</option><option value="6">星期六</option><option value="7">星期日</option>
-        </select>
         <select id="req">
           <option value="">必修＋選修</option><option value="必修">必修</option><option value="選修">選修</option>
         </select>
@@ -220,14 +241,17 @@
         <label><input type="checkbox" id="hideTbd"> 隱藏時間未定</label>
         <label><input type="checkbox" id="onlyFree"> 只看完全落在空堂</label>
       </div>
-      <div class="slot-filter" id="slotFilter"><span></span><button type="button" id="clearSlot" title="取消時段篩選">✕</button></div>
       <div class="submit-row">
         <button type="submit" class="primary" id="btnApply">送出</button>
         <button type="button" id="btnReset">重設條件</button>
         <span id="applyState" class="apply-state"></span>
       </div>
-      <div id="count"></div>
     </form>
+    </details>
+    <div class="result-bar">
+      <div class="slot-filter" id="slotFilter"><span></span><button type="button" id="clearSlot" title="取消時段篩選">✕</button></div>
+      <div id="count"></div>
+    </div>
     <div id="results"></div>
   </section>
 
@@ -459,7 +483,7 @@ const NckuParser = (() => {
       }
       ok.push(`${f.name}：${[...codes].map(code => `${store.depts[code].name} ${store.depts[code].count} 門`).join('、')}`);
     }
-    if (ok.length && saveCourses(store)) reloadWith({ ok, err, openData: true });
+    if (ok.length && saveCourses(store)) reloadWith({ ok, err });   // 匯入完成後「課程資料」維持收起
     else showNotice({ ok: [], err: err.length ? err : ['沒有讀到任何課程'] });
   }
 
@@ -612,8 +636,11 @@ const NckuParser = (() => {
   });
 
   // 篩選條件：表單上的值要按「送出」才會套用到 applied
-  const FIELDS = ['q', 'dept', 'grade', 'inclNoGrade', 'day', 'req', 'cred', 'hideConflict', 'hideTbd', 'onlyFree'];
-  const readForm = () => Object.fromEntries(FIELDS.map(id => [id, $(id).type === 'checkbox' ? $(id).checked : $(id).value]));
+  const FIELDS = ['q', 'dept', 'grade', 'inclNoGrade', 'req', 'cred', 'hideConflict', 'hideTbd', 'onlyFree'];
+  const readForm = () => ({
+    ...Object.fromEntries(FIELDS.map(id => [id, $(id).type === 'checkbox' ? $(id).checked : $(id).value])),
+    day: [...document.querySelectorAll('#filterForm input[name="day"]:checked')].map(x => +x.value),
+  });
   let applied = readForm();
 
   function filtered() {
@@ -627,7 +654,7 @@ const NckuParser = (() => {
       if (grade && c.grade !== grade && !(f.inclNoGrade && !c.grade)) return false;
       if (req && c.required !== req) return false;
       if (cred !== '' && (cred === '4' ? c.credits < 4 : c.credits !== +cred)) return false;
-      if (day && !c.times.some(t => t.day === +day)) return false;
+      if (day.length && !c.times.some(t => day.includes(t.day))) return false;
       if (slotFilter && !c._slots.has(slotFilter)) return false;
       if (hideTbd && !c.times.length) return false;
       if ((hideConf || onlyFree) && !plan().ids.includes(c.id) && conflictsWith(c, occ).length) return false;
@@ -853,7 +880,7 @@ const NckuParser = (() => {
     if (f.q.trim()) parts.push(`「${f.q.trim()}」`);
     if (f.dept) parts.push(deptSel.selectedOptions[0].textContent);
     if (f.grade) parts.push(`${f.grade} 年級${f.inclNoGrade ? '（含不分年級）' : ''}`);
-    if (f.day) parts.push(`星期${DAYS[f.day]}`);
+    if (f.day.length) parts.push(`星期${f.day.map(d => DAYS[d]).join('、')}`);
     if (f.req) parts.push(f.req);
     if (f.cred) parts.push(`${f.cred === '4' ? '4+' : f.cred} 學分`);
     if (f.hideConflict) parts.push('不衝堂');
@@ -867,6 +894,8 @@ const NckuParser = (() => {
     $('btnApply').classList.toggle('dirty', dirty);
     st.className = 'apply-state ' + (dirty ? 'dirty' : 'ok');
     st.textContent = dirty ? '條件已變更，請按送出套用' : `✓ 已套用：${summarize(applied)}`;
+    $('filterSummary').className = 'sum-applied' + (dirty ? ' dirty' : '');
+    $('filterSummary').textContent = dirty ? '條件已變更，尚未送出' : `✓ ${summarize(applied)}`;
   }
   $('filterForm').addEventListener('input', renderApplyState);
   $('filterForm').addEventListener('submit', e => {
@@ -875,7 +904,8 @@ const NckuParser = (() => {
     shown = RENDER_STEP;
     renderResults();
     renderApplyState();
-    // 捲到「找到 N 門課」，讓結果直接出現在眼前
+    // 送出後收起篩選條件，並捲到「找到 N 門課」，讓結果直接出現在眼前
+    $('filterBox').open = false;
     const box = $('search');
     box.scrollTop += $('count').getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
     if (box.getBoundingClientRect().top < 0 || getComputedStyle(box).position === 'static') $('count').scrollIntoView({ block: 'start' });
@@ -1021,6 +1051,7 @@ const NckuParser = (() => {
         list.map(c => `${have.has(c.id) ? '✓ ' : '・'}${esc(c.name)}${c.times.length ? '' : '（時間未定）'}`).join('<br>')
       : (dept && $('bulkGrade').value ? '找不到符合的必修課' : '');
     $('bulkMsg').textContent = '';
+    $('bulkDone').textContent = '';
   }
   $('bulkDept').addEventListener('change', () => renderBulk('dept'));
   $('bulkGrade').addEventListener('change', () => renderBulk('grade'));
@@ -1034,6 +1065,9 @@ const NckuParser = (() => {
     const tbd = added.filter(isTbd).length;
     $('bulkMsg').textContent = `已匯入 ${added.length} 門` + (list.length - added.length ? `，${list.length - added.length} 門原本就在課表` : '') +
       (tbd ? `；${tbd} 門時間未定，在課表左側` : '');
+    // 匯入後收起這個區塊，摘要顯示在標題旁
+    $('bulkDone').textContent = `✓ ${$('bulkMsg').textContent}`;
+    $('bulk').open = false;
   };
 
   renderSlotFilter();
