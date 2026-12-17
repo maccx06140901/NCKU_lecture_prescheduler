@@ -137,6 +137,7 @@
   .dept-row { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; border-bottom: 1px solid var(--line); }
   .dept-row button { padding: 0 6px; font-size: 12px; }
   #deptList { max-height: 180px; overflow-y: auto; }
+  #right > footer { padding: 0 6px 4px; }
   footer { padding: 6px 18px 18px; color: var(--muted); font-size: 12px; text-align: center; line-height: 1.6; }
   @media (max-width: 980px) { main { grid-template-columns: 1fr; } #search { position: static; max-height: 70vh; } }
 </style>
@@ -509,6 +510,8 @@ const NckuParser = (() => {
   $('onboard').hidden = hasData && (ownDepts > 0 || guideHidden);
   $('app').hidden = !hasData;
   document.body.classList.toggle('with-app', hasData);
+  // 聲明放在右欄最下面：放在 main 下方的話，捲到頁底時左欄會被往上推到頁首底下
+  if (hasData) $('right').appendChild(document.querySelector('footer'));
   if (builtinNames.length) {
     $('onboardTitle').textContent = '匯入你自己系上的課程';
     $('onboardBuiltin').hidden = false;
