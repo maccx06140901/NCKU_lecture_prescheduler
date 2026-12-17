@@ -32,7 +32,9 @@
 
   main { display: grid; grid-template-columns: 420px 1fr; gap: 14px; padding: 14px; align-items: start; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-  #search { position: sticky; top: 64px; max-height: calc(100vh - 78px); display: flex; flex-direction: column; }
+  /* 左欄整欄一起捲動：上方的資料、匯入、篩選區塊不會把課程列表擠扁 */
+  #search { position: sticky; top: calc(var(--head-h, 56px) + 8px); max-height: calc(100vh - var(--head-h, 56px) - 22px);
+            overflow-y: auto; overscroll-behavior: contain; }
   .filters { padding: 12px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
   .filters input[type=text], .filters select { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -41,7 +43,7 @@
   .slot-filter { background: var(--accent-soft); color: var(--accent); padding: 4px 8px; border-radius: 6px; font-size: 13px; display: none; }
   .slot-filter.on { display: flex; justify-content: space-between; align-items: center; }
   .slot-filter button { padding: 0 6px; border: none; background: none; color: var(--accent); }
-  #count { color: var(--muted); font-size: 12px; }
+  #count { color: var(--muted); font-size: 12px; scroll-margin-top: calc(var(--head-h, 56px) + 8px); }
   .submit-row { display: flex; gap: 8px; align-items: center; }
   .submit-row #btnApply { min-width: 84px; }
   .apply-state { font-size: 12px; }
@@ -50,7 +52,7 @@
   #btnApply.dirty { box-shadow: 0 0 0 3px #f2b8b8; }
   @keyframes flash { from { background: #e8f5e9; } to { background: transparent; } }
   #results.flash { animation: flash .8s ease-out; }
-  #results { overflow-y: auto; flex: 1; }
+  #results { min-height: 120px; }
   .course { padding: 9px 12px; border-bottom: 1px solid var(--line); cursor: default; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
   .course:hover { background: #faf8f5; }
   .course.conflict { background: var(--bad-soft); }
@@ -73,7 +75,7 @@
   .legend i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
   .legend i.manual { background: #fff; border: 2px dashed #888; }
 
-  #tray { width: 150px; flex: none; position: sticky; top: 64px; padding: 8px; display: none; max-height: calc(100vh - 78px); overflow-y: auto; }
+  #tray { width: 150px; flex: none; position: sticky; top: calc(var(--head-h, 56px) + 8px); padding: 8px; display: none; max-height: calc(100vh - var(--head-h, 56px) - 22px); overflow-y: auto; }
   #tray.on { display: block; }
   #tray h4 { margin: 0 0 4px; font-size: 13px; }
   #tray .hint { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
@@ -383,6 +385,10 @@ const NckuParser = (() => {
 
 (() => {
   const $ = id => document.getElementById(id);
+  // 頁首換行時高度會變，左欄與「時間未定」區要跟著往下讓
+  const syncHead = () => document.documentElement.style.setProperty('--head-h', document.querySelector('header').offsetHeight + 'px');
+  syncHead();
+  if (window.ResizeObserver) new ResizeObserver(syncHead).observe(document.querySelector('header'));
   const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]));
   const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
   const COURSE_KEY = 'ncku-prescheduler-courses';
@@ -873,7 +879,10 @@ const NckuParser = (() => {
     shown = RENDER_STEP;
     renderResults();
     renderApplyState();
-    $('results').scrollTop = 0;
+    // 捲到「找到 N 門課」，讓結果直接出現在眼前
+    const box = $('search');
+    box.scrollTop += $('count').getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
+    if (box.getBoundingClientRect().top < 0 || getComputedStyle(box).position === 'static') $('count').scrollIntoView({ block: 'start' });
     $('results').classList.remove('flash'); void $('results').offsetWidth; $('results').classList.add('flash');
   });
   $('btnReset').onclick = () => {
