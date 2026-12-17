@@ -122,6 +122,9 @@
   #onboard a, footer a, .notice a { color: var(--accent); }
   kbd { border: 1px solid #ccc; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 12px; background: #fff; }
   .muted { color: var(--muted); font-size: 13px; }
+  #onboard .x-guide { float: right; margin-top: 18px; }
+  .builtin-note { background: #eef6ee; border: 1px solid #c8e2c9; border-radius: 8px; padding: 8px 12px; }
+  body.with-app #onboard { margin: 14px 14px 0; max-width: none; padding: 4px 20px 10px; }
   .dropzone { border: 2px dashed var(--line); border-radius: 10px; padding: 26px; text-align: center; color: var(--muted); }
   .dropzone.small { padding: 12px; font-size: 13px; }
   body.file-over .dropzone { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
@@ -154,7 +157,9 @@
 <div id="notice" class="notice" hidden></div>
 
 <div id="onboard" class="panel" hidden>
-  <h2>先匯入你想排的系所課程</h2>
+  <button type="button" class="x-guide" id="btnHideGuide" title="收起說明（之後可在「課程資料」裡看到匯入方式）" hidden>收起說明</button>
+  <h2 id="onboardTitle">先匯入你想排的系所課程</h2>
+  <p id="onboardBuiltin" class="builtin-note" hidden></p>
   <p class="muted">這個工具不會自己連到學校網站抓資料。請你在學校的課程查詢系統打開系所的課程列表，把網頁存成檔案，再匯入這裡。</p>
   <ol>
     <li>打開 <a href="https://course.ncku.edu.tw/index.php?c=qry_all" target="_blank" rel="noopener noreferrer">成大課程資訊及選課系統的「課程查詢」</a>，點你要排的系所，例如自己的系、通識中心、體育室、外語中心。</li>
@@ -174,7 +179,7 @@
       <div class="bulk-body">
         <div id="deptList"></div>
         <div class="dropzone small" data-drop>要排其他系所？到 <a href="https://course.ncku.edu.tw/index.php?c=qry_all" target="_blank" rel="noopener noreferrer">課程查詢</a> 打開該系所、按 <kbd>Ctrl</kbd>+<kbd>S</kbd> 存檔，再拖到這裡或 <button type="button" data-pick>選擇檔案</button>。<br>同一個系所重新匯入會用新的資料取代舊的。</div>
-        <div class="row"><button type="button" id="btnClearData">清除所有課程資料</button></div>
+        <div class="row"><button type="button" id="btnClearData">清除自己匯入的課程資料</button></div>
       </div>
     </details>
     <details class="bulk" id="bulk" open>
@@ -255,10 +260,11 @@
 </main>
 
 <footer>
-  非官方工具，與國立成功大學無關。課程資料由使用者自己從學校網站存檔匯入，只保存在你的瀏覽器，不會上傳。<br>
+  非官方工具，與國立成功大學無關。內建的通識、第二外語課程是從學校課程查詢系統整理的快照，可能已有異動；其他課程資料由使用者自己存檔匯入，只保存在你的瀏覽器，不會上傳。<br>
   開課、上課時間、人數與選課規定，請以 <a href="https://course.ncku.edu.tw/" target="_blank" rel="noopener noreferrer">成大課程資訊及選課系統</a> 為準。這個工具不會、也不需要你的學號或密碼。
 </footer>
 
+<script src="data/builtin.js"></script>
 <script>
 // ---------- 解析使用者從課程查詢系統存下的系所課程頁 ----------
 const NckuParser = (() => {
@@ -475,9 +481,35 @@ const NckuParser = (() => {
 
   const DATA = loadCourses();
   DATA.courses = DATA.courses.filter(validCourse).map(normalize);
+  const ownDepts = Object.values(DATA.depts).filter(d => !d.fromPlan).length;
+
+  // 內建的通識、第二外語課程（學期相同時才使用；使用者自己匯入同一系所時以自己匯入的為準）
+  const BUILTIN = window.NCKU_BUILTIN && Array.isArray(window.NCKU_BUILTIN.courses) ? window.NCKU_BUILTIN : null;
+  const builtinDate = BUILTIN ? String(BUILTIN.fetchedAt || '').slice(0, 10).replace(/-/g, '/') : '';
+  if (BUILTIN && (!DATA.courses.length || sameSem(DATA.semester, BUILTIN.semester))) {
+    DATA.semester = DATA.semester || BUILTIN.semester;
+    const ids = new Set(DATA.courses.map(c => c.id));
+    for (const [code, d] of Object.entries(BUILTIN.depts || {})) {
+      if (DATA.depts[code] && !DATA.depts[code].fromPlan) continue;
+      const list = BUILTIN.courses.filter(c => c.dept === code && validCourse(c));
+      list.filter(c => !ids.has(c.id)).forEach(c => { DATA.courses.push(normalize({ ...c })); ids.add(c.id); });
+      DATA.depts[code] = { name: d.name, count: list.length, builtin: true };
+    }
+  }
+  const builtinNames = Object.values(DATA.depts).filter(d => d.builtin).map(d => d.name);
+
   const hasData = DATA.courses.length > 0;
-  $('onboard').hidden = hasData;
+  const guideHidden = localStorage.getItem('ncku-prescheduler-hide-guide') === '1';
+  $('onboard').hidden = hasData && (ownDepts > 0 || guideHidden);
   $('app').hidden = !hasData;
+  document.body.classList.toggle('with-app', hasData);
+  if (builtinNames.length) {
+    $('onboardTitle').textContent = '匯入你自己系上的課程';
+    $('onboardBuiltin').hidden = false;
+    $('onboardBuiltin').textContent = `已經內建：${builtinNames.join('、')}（${builtinDate} 的資料，可能已有異動）。你系上的課請照下面步驟匯入。`;
+    $('btnHideGuide').hidden = false;
+  }
+  $('btnHideGuide').onclick = () => { localStorage.setItem('ncku-prescheduler-hide-guide', '1'); $('onboard').hidden = true; };
   const pending = sessionStorage.getItem(NOTICE_KEY);
   sessionStorage.removeItem(NOTICE_KEY);
   if (pending) { try { const m = JSON.parse(pending); if (m.ok?.length || m.err?.length) showNotice(m); if (m.openData) $('dataPanel').open = true; } catch (e) {} }
@@ -910,8 +942,9 @@ const NckuParser = (() => {
     $('dataSummary').textContent = `（${semText(DATA.semester)}，${entries.length} 個系所）`;
     const fmt = s => { const d = new Date(s); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()} 匯入`; };
     $('deptList').innerHTML = entries.map(([code, d]) => `<div class="dept-row"><span>${esc(d.name)}</span>
-      <span class="muted">${+d.count || 0} 門・${d.fromPlan ? '來自方案檔' : esc(fmt(d.importedAt))}</span>
-      <button type="button" data-rm="${esc(code)}" title="移除這個系所的課程資料">移除</button></div>`).join('');
+      <span class="muted">${+d.count || 0} 門・${d.builtin ? `內建（${esc(builtinDate)}）` : d.fromPlan ? '來自方案檔' : esc(fmt(d.importedAt))}</span>
+      ${d.builtin ? '<span class="muted" title="自己匯入這個系所的頁面，就會改用你匯入的最新資料">—</span>'
+                  : `<button type="button" data-rm="${esc(code)}" title="移除這個系所的課程資料">移除</button>`}</div>`).join('');
   }
   $('deptList').addEventListener('click', e => {
     const code = e.target.closest('button[data-rm]')?.dataset.rm;
@@ -924,7 +957,7 @@ const NckuParser = (() => {
     reloadWith({ openData: true });
   });
   $('btnClearData').onclick = () => {
-    if (!confirm('清除所有匯入的課程資料？（排課方案會保留，重新匯入同一學期的課程後就會恢復）')) return;
+    if (!confirm('清除所有你自己匯入的課程資料？（內建的通識、第二外語會保留；排課方案也會保留，重新匯入後就會恢復）')) return;
     localStorage.removeItem(COURSE_KEY);
     location.reload();
   };
