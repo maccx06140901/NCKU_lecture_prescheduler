@@ -119,14 +119,15 @@
   .empty { padding: 20px; color: var(--muted); text-align: center; }
   .warn { color: var(--bad); font-weight: 600; }
   .seq { font-family: Consolas, monospace; background: #f0eeea; padding: 0 4px; border-radius: 3px; }
-  #onboard { max-width: 720px; margin: 30px auto; padding: 8px 28px 20px; line-height: 1.7; }
-  #onboard ol { padding-left: 22px; }
-  #onboard a, footer a, .notice a { color: var(--accent); }
+  .howto { font-size: 13px; line-height: 1.6; }
+  .howto ol { margin: 4px 0 0; padding-left: 20px; }
+  .howto a, footer a, .notice a { color: var(--accent); }
+  .sum-hint { float: right; font-weight: normal; font-size: 12px; color: var(--accent); }
+  details[open] .sum-hint { display: none; }
   kbd { border: 1px solid #ccc; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 12px; background: #fff; }
   .muted { color: var(--muted); font-size: 13px; }
-  #onboard .x-guide { float: right; margin-top: 18px; }
-  .builtin-note { background: #eef6ee; border: 1px solid #c8e2c9; border-radius: 8px; padding: 8px 12px; }
-  body.with-app #onboard { margin: 14px 14px 0; max-width: none; padding: 4px 20px 10px; }
+  .builtin-note { background: #eef6ee; border: 1px solid #c8e2c9; border-radius: 8px; padding: 6px 10px; margin: 0; font-size: 13px; }
+
   .dropzone { border: 2px dashed var(--line); border-radius: 10px; padding: 26px; text-align: center; color: var(--muted); }
   .dropzone.small { padding: 12px; font-size: 13px; }
   body.file-over .dropzone { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
@@ -159,29 +160,23 @@
 
 <div id="notice" class="notice" hidden></div>
 
-<div id="onboard" class="panel" hidden>
-  <button type="button" class="x-guide" id="btnHideGuide" title="收起說明（之後可在「課程資料」裡看到匯入方式）" hidden>收起說明</button>
-  <h2 id="onboardTitle">先匯入你想排的系所課程</h2>
-  <p id="onboardBuiltin" class="builtin-note" hidden></p>
-  <p class="muted">這個工具不會自己連到學校網站抓資料。請你在學校的課程查詢系統打開系所的課程列表，把網頁存成檔案，再匯入這裡。</p>
-  <ol>
-    <li>打開 <a href="https://course.ncku.edu.tw/index.php?c=qry_all" target="_blank" rel="noopener noreferrer">成大課程資訊及選課系統的「課程查詢」</a>，點你要排的系所，例如自己的系、通識中心、體育室、外語中心。</li>
-    <li>如果出現驗證碼，就照網站的要求自己輸入。</li>
-    <li>課程列表出來後，按 <kbd>Ctrl</kbd>+<kbd>S</kbd>（Mac 是 <kbd>⌘</kbd>+<kbd>S</kbd>）把網頁存起來。存檔類型選「網頁，完整」或「網頁，僅 HTML」都可以。</li>
-    <li>回到這裡，把存好的 <b>.html</b> 檔拖進下面的框，或按「選擇檔案」。可以一次選好幾個系所的檔案。</li>
-  </ol>
-  <div class="dropzone" data-drop>把 .html 檔拖到這裡，或 <button type="button" class="primary" data-pick>選擇檔案</button></div>
-  <p class="muted">已經有自己或同學匯出的方案檔（.json）？按右上角的「匯入方案」也可以直接使用。<br>
-    匯入的資料只存在你這個瀏覽器裡，不會上傳到任何地方。換瀏覽器或清除瀏覽資料後要重新匯入。</p>
-</div>
-
-<main id="app" hidden>
+<main id="app">
   <section id="search" class="panel">
     <details class="bulk" id="dataPanel">
-      <summary>課程資料 <span id="dataSummary" class="muted"></span></summary>
+      <summary>課程資料 <span id="dataSummary" class="muted"></span><span class="sum-hint">＋ 匯入系所課程</span></summary>
       <div class="bulk-body">
+        <p id="builtinNote" class="builtin-note" hidden></p>
         <div id="deptList"></div>
-        <div class="dropzone small" data-drop>要排其他系所？到 <a href="https://course.ncku.edu.tw/index.php?c=qry_all" target="_blank" rel="noopener noreferrer">課程查詢</a> 打開該系所、按 <kbd>Ctrl</kbd>+<kbd>S</kbd> 存檔，再拖到這裡或 <button type="button" data-pick>選擇檔案</button>。<br>同一個系所重新匯入會用新的資料取代舊的。</div>
+        <div class="howto">
+          <b>匯入其他系所（例如你自己的系）</b>
+          <ol>
+            <li>打開 <a href="https://course.ncku.edu.tw/index.php?c=qry_all" target="_blank" rel="noopener noreferrer">課程查詢</a>，點要排的系所；出現驗證碼就自己輸入。</li>
+            <li>課程列表出來後按 <kbd>Ctrl</kbd>+<kbd>S</kbd>（Mac：<kbd>⌘</kbd>+<kbd>S</kbd>）存檔。</li>
+            <li>把存好的 <b>.html</b> 拖到下面的框，或按「選擇檔案」，可以一次選好幾個。</li>
+          </ol>
+        </div>
+        <div class="dropzone small" data-drop>把 .html 檔拖到這裡，或 <button type="button" class="primary" data-pick>選擇檔案</button></div>
+        <div class="muted">同一個系所重新匯入會用新的資料取代舊的。匯入的資料只存在這個瀏覽器，不會上傳。也可以按右上角「匯入方案」讀入同學分享的方案檔。</div>
         <div class="row"><button type="button" id="btnClearData">清除自己匯入的課程資料</button></div>
       </div>
     </details>
@@ -488,7 +483,6 @@ const NckuParser = (() => {
 
   const DATA = loadCourses();
   DATA.courses = DATA.courses.filter(validCourse).map(normalize);
-  const ownDepts = Object.values(DATA.depts).filter(d => !d.fromPlan).length;
 
   // 內建的通識、第二外語課程（學期相同時才使用；使用者自己匯入同一系所時以自己匯入的為準）
   const BUILTIN = window.NCKU_BUILTIN && Array.isArray(window.NCKU_BUILTIN.courses) ? window.NCKU_BUILTIN : null;
@@ -506,19 +500,14 @@ const NckuParser = (() => {
   const builtinNames = Object.values(DATA.depts).filter(d => d.builtin).map(d => d.name);
 
   const hasData = DATA.courses.length > 0;
-  const guideHidden = localStorage.getItem('ncku-prescheduler-hide-guide') === '1';
-  $('onboard').hidden = hasData && (ownDepts > 0 || guideHidden);
-  $('app').hidden = !hasData;
-  document.body.classList.toggle('with-app', hasData);
   // 聲明放在右欄最下面：放在 main 下方的話，捲到頁底時左欄會被往上推到頁首底下
-  if (hasData) $('right').appendChild(document.querySelector('footer'));
+  $('right').appendChild(document.querySelector('footer'));
+  // 一打開就是課表；完全沒有課程資料時才自動展開匯入說明
+  if (!hasData) $('dataPanel').open = true;
   if (builtinNames.length) {
-    $('onboardTitle').textContent = '匯入你自己系上的課程';
-    $('onboardBuiltin').hidden = false;
-    $('onboardBuiltin').textContent = `已經內建：${builtinNames.join('、')}（${builtinDate} 的資料，可能已有異動）。你系上的課請照下面步驟匯入。`;
-    $('btnHideGuide').hidden = false;
+    $('builtinNote').hidden = false;
+    $('builtinNote').textContent = `已內建：${builtinNames.join('、')}（${builtinDate} 的資料，可能已有異動）`;
   }
-  $('btnHideGuide').onclick = () => { localStorage.setItem('ncku-prescheduler-hide-guide', '1'); $('onboard').hidden = true; };
   const pending = sessionStorage.getItem(NOTICE_KEY);
   sessionStorage.removeItem(NOTICE_KEY);
   if (pending) { try { const m = JSON.parse(pending); if (m.ok?.length || m.err?.length) showNotice(m); if (m.openData) $('dataPanel').open = true; } catch (e) {} }
@@ -593,7 +582,7 @@ const NckuParser = (() => {
 
   // ---------- header ----------
   const sem = DATA.semester;
-  $('meta').textContent = hasData ? `${semText(sem)}・${Object.keys(DATA.depts).length} 個系所・${courses.length} 門課` : '';
+  $('meta').textContent = hasData ? `${semText(sem)}・${Object.keys(DATA.depts).length} 個系所・${courses.length} 門課` : '尚未匯入課程';
 
   function renderTabs() {
     $('tabs').innerHTML = '';
@@ -658,6 +647,10 @@ const NckuParser = (() => {
     $('count').textContent = `找到 ${list.length} 門課`;
     const box = $('results');
     box.innerHTML = '';
+    if (!courses.length) {
+      box.innerHTML = '<div class="empty">還沒有課程資料。<br>展開上方「課程資料」，照步驟匯入系所的課程頁，或按右上角「匯入方案」。</div>';
+      return;
+    }
     const frag = document.createDocumentFragment();
     for (const c of list.slice(0, shown)) {
       const added = plan().ids.includes(c.id);
